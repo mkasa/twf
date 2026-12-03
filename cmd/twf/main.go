@@ -13,8 +13,16 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	config := config.GetConfig()
+
+	if config.ShowVersion {
+		fmt.Println("twf " + version)
+		return
+	}
 
 	if config.LogLevel != "" {
 		var level zapcore.Level

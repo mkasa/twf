@@ -16,26 +16,30 @@ Features
 Installation
 ------------
 
-### Using [Homebrew](https://brew.sh/)
+### Using [Homebrew](https://brew.sh/) (macOS)
 
 ```sh
-brew install --HEAD wvanlint/twf/twf
+brew tap mkasa/tap
+brew trust mkasa/tap
+brew install mkasa/tap/twf
 ```
 
-### Using Go
-
-Install Go, and ensure that `$GOPATH/bin` is added to the `$PATH`.
+### Using [mise](https://mise.jdx.dev/) (Linux)
 
 ```sh
-export GOPATH="$HOME/go"
-export PATH="$PATH:$HOME/bin:$GOPATH/bin"
+mise use -g github:mkasa/twf
 ```
 
-Install the Go binary.
+The Linux binaries are static and built on RHEL 8, so they run on RHEL 8 and
+later as well as on other distributions (amd64 and arm64).
+
+### From source
 
 ```sh
-go get -u github.com/wvanlint/twf/cmd/twf
+go install github.com/wvanlint/twf/cmd/twf@latest
 ```
+
+Releases are made by pushing a `v*` tag; see `.github/workflows/release.yml`.
 
 Integrations
 ------------

@@ -19,6 +19,7 @@ type TwfConfig struct {
 	Keybindings      Keybindings
 	AutoexpandDepth  int
 	AutoexpandIgnore string
+	ShowVersion      bool
 }
 
 type PreviewConfig struct {
@@ -132,6 +133,12 @@ func defaultKeybindings() Keybindings {
 
 func GetConfig() *TwfConfig {
 	config := TwfConfig{}
+	flag.BoolVar(
+		&config.ShowVersion,
+		"version",
+		false,
+		"Print the version and exit.",
+	)
 	flag.StringVar(
 		&config.LogLevel,
 		"loglevel",
