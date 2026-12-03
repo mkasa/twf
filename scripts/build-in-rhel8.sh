@@ -20,4 +20,4 @@ CGO_ENABLED=0 GOOS=linux GOARCH="${goarch}" \
   go build -trimpath -ldflags "-s -w -X main.version=${version}" -o "${output}" ./cmd/twf
 
 cat /etc/redhat-release
-"${output}" -version
+"$(readlink -f "${output}")" -version
