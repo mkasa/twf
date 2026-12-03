@@ -3,7 +3,8 @@ name: release
 # Push a tag such as v0.1.0 to build the binaries and publish a GitHub Release.
 #   Linux:  built inside a RHEL 8 (UBI 8) container, static (CGO_ENABLED=0).
 #           mise installs these: "github:mkasa/twf".
-#   macOS:  built on a macOS runner. Homebrew installs these: mkasa/tap/twf.
+#   macOS:  cross-compiled on Linux (pure Go; arm64 gets Go's ad-hoc
+#           signature). Homebrew installs these: mkasa/tap/twf.
 # When the HOMEBREW_TAP_TOKEN secret (a token that can push to
 # mkasa/homebrew-tap) is set, the formula there is updated as well.
 
@@ -38,7 +39,7 @@ jobs:
           path: twf-linux-${{ matrix.goarch }}
 
   macos:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -51,7 +52,7 @@ jobs:
               go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
               -o twf-darwin-$arch ./cmd/twf
           done
-          ./twf-darwin-arm64 -version
+          file twf-darwin-*
       - uses: actions/upload-artifact@v4
         with:
           name: twf-darwin
