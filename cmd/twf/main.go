@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 
 	"github.com/wvanlint/twf/internal/config"
 	"github.com/wvanlint/twf/internal/filetree"
+	"github.com/wvanlint/twf/internal/glob"
 	"github.com/wvanlint/twf/internal/state"
 	"github.com/wvanlint/twf/internal/terminal"
 	"github.com/wvanlint/twf/internal/views"
@@ -52,10 +54,16 @@ func main() {
 
 	zap.L().Info("Starting twf.")
 
+	dialect, err := glob.ParseDialect(config.GlobSyntax)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "twf:", err)
+		os.Exit(2)
+	}
 	tree, err := filetree.InitFileTree(config.Dir)
 	if err != nil {
 		panic(err)
 	}
+	tree.SetGlobDialect(dialect)
 	state := state.State{
 		Root:   tree,
 		Cursor: tree,
@@ -70,6 +78,15 @@ func main() {
 	}
 	if err := state.AutoExpand(config.AutoexpandDepth, ignore); err != nil {
 		panic(err)
+	}
+	if config.Filter != "" {
+		// A pattern the dialect cannot handle leaves the tree unfiltered
+		// rather than stopping twf, so that callers such as shell widgets
+		// need not check their patterns first.
+		if err := state.SetFilter(config.Filter); err != nil {
+			fmt.Fprintln(os.Stderr, "twf: ignoring -filter:", err)
+			zap.L().Warn("Ignoring -filter.", zap.Error(err))
+		}
 	}
 	if config.LocatePath != "" {
 		err = state.LocatePath(config.LocatePath)

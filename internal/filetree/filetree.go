@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-    "strings"
 	"path/filepath"
 	"sort"
+	"strings"
+
+	"github.com/wvanlint/twf/internal/glob"
 )
 
 type FileTree struct {
@@ -23,8 +25,11 @@ type FileTree struct {
 
 // filter is the view filter shared by all nodes of a tree.
 type filter struct {
+	// Wildcard syntax of the patterns given to the tree.
+	dialect glob.Dialect
 	// Files not matching the pattern are hidden. Empty shows everything.
 	pattern string
+	matcher *glob.Pattern
 	// Directories restricted to a subset of their children by FilterGlob.
 	restricted []*FileTree
 }
@@ -150,22 +155,21 @@ func (t *FileTree) Children(order Order) ([]*FileTree, error) {
 	return children, nil
 }
 
-// matchesFilter reports whether a file name passes the filter pattern. A
-// pattern without wildcards matches any name containing it.
-func matchesFilter(pattern string, name string) bool {
-	if !HasWildcard(pattern) {
-		return strings.Contains(name, pattern)
+// matches reports whether a file name passes the filter pattern. A pattern
+// without wildcards matches any name containing it.
+func (f *filter) matches(name string) bool {
+	if f.matcher.IsLiteral() {
+		return strings.Contains(name, f.matcher.Literal())
 	}
-	ok, _ := filepath.Match(pattern, name)
-	return ok
+	return f.matcher.Match(name)
 }
 
 func (t *FileTree) shows(child *FileTree) bool {
 	if t.only != nil && !t.only[child] {
 		return false
 	}
-	if t.filter.pattern != "" && !child.IsDir() {
-		return matchesFilter(t.filter.pattern, child.Name())
+	if t.filter.matcher != nil && !child.IsDir() {
+		return t.filter.matches(child.Name())
 	}
 	return true
 }
@@ -185,18 +189,34 @@ func (t *FileTree) Filter() string {
 	return t.filter.pattern
 }
 
+// GlobDialect returns the wildcard syntax set by SetGlobDialect.
+func (t *FileTree) GlobDialect() glob.Dialect {
+	return t.filter.dialect
+}
+
+// SetGlobDialect sets the wildcard syntax of the patterns given to the tree
+// from then on, by SetFilter and FilterGlob. It is Go's by default.
+func (t *FileTree) SetGlobDialect(d glob.Dialect) {
+	t.filter.dialect = d
+}
+
 // SetFilter hides all files in the tree whose name does not match the
 // pattern. Directories stay visible. It replaces any earlier filter,
 // including the one set by FilterGlob. An empty pattern shows everything.
 func (t *FileTree) SetFilter(pattern string) error {
-	if _, err := filepath.Match(pattern, ""); err != nil {
-		return fmt.Errorf("Invalid pattern %q", pattern)
+	var matcher *glob.Pattern
+	if pattern != "" {
+		var err error
+		if matcher, err = glob.Compile(t.filter.dialect, pattern); err != nil {
+			return err
+		}
 	}
 	for _, node := range t.filter.restricted {
 		node.only = nil
 	}
 	t.filter.restricted = nil
 	t.filter.pattern = pattern
+	t.filter.matcher = matcher
 	return nil
 }
 
@@ -247,9 +267,33 @@ func (t *FileTree) FindPath(origPath string) (*FileTree, error) {
 	return currentNode, nil
 }
 
-// HasWildcard reports whether the path contains glob metacharacters.
-func HasWildcard(path string) bool {
-	return strings.ContainsAny(path, "*?[")
+// HasWildcard reports whether the path contains wildcards in the syntax set
+// by SetGlobDialect.
+func (t *FileTree) HasWildcard(path string) bool {
+	if t.filter.dialect == glob.Go {
+		return glob.HasWildcard(glob.Go, path)
+	}
+	for _, part := range glob.SplitPath(t.filter.dialect, path) {
+		if glob.HasWildcard(t.filter.dialect, part) {
+			return true
+		}
+	}
+	return false
+}
+
+// globPart is a component of a path pattern.
+type globPart struct {
+	src string
+	p   *glob.Pattern
+}
+
+func (g globPart) hasWildcard() bool {
+	return !g.p.IsLiteral()
+}
+
+// name returns the file name a component without wildcards stands for.
+func (g globPart) name() string {
+	return g.p.Literal()
 }
 
 // FilterGlob shows only the entries matching the glob pattern and returns the
@@ -269,15 +313,13 @@ func (t *FileTree) FilterGlob(pattern string) (*FileTree, error) {
 			return nil, PathNotFound{pattern}
 		}
 	}
-	parts := []string{}
-	for base := filepath.Base(path); base != "." && base != string(filepath.Separator); base = filepath.Base(path) {
-		path = filepath.Dir(path)
-		parts = append([]string{base}, parts...)
-	}
-	for _, part := range parts {
-		if _, err := filepath.Match(part, ""); err != nil {
-			return nil, fmt.Errorf("Invalid pattern %q: %w", pattern, err)
+	parts := []globPart{}
+	for _, src := range glob.SplitPath(t.filter.dialect, filepath.ToSlash(path)) {
+		p, err := glob.Compile(t.filter.dialect, src)
+		if err != nil {
+			return nil, err
 		}
+		parts = append(parts, globPart{src, p})
 	}
 	m := &globMatch{only: map[*FileTree]map[*FileTree]bool{}}
 	node, err := t.filterGlob(parts, m)
@@ -289,8 +331,8 @@ func (t *FileTree) FilterGlob(pattern string) (*FileTree, error) {
 	}
 
 	filterPattern := ""
-	if len(parts) > 0 && HasWildcard(parts[len(parts)-1]) {
-		filterPattern = parts[len(parts)-1]
+	if len(parts) > 0 && parts[len(parts)-1].hasWildcard() {
+		filterPattern = parts[len(parts)-1].src
 	}
 	if err := t.SetFilter(filterPattern); err != nil {
 		return nil, err
@@ -312,17 +354,17 @@ func (t *FileTree) FilterGlob(pattern string) (*FileTree, error) {
 // expanded. The directory is not searched for the first match, which would
 // mean walking the whole tree. Any other pattern returns PathNotFound and
 // leaves the tree untouched.
-func (t *FileTree) filterLastOnly(parts []string, pattern string) (*FileTree, error) {
+func (t *FileTree) filterLastOnly(parts []globPart, pattern string) (*FileTree, error) {
 	last := len(parts) - 1
-	if last < 0 || !HasWildcard(parts[last]) {
+	if last < 0 || !parts[last].hasWildcard() {
 		return nil, PathNotFound{pattern}
 	}
 	dir := t
 	for _, part := range parts[:last] {
-		if HasWildcard(part) {
+		if part.hasWildcard() {
 			return nil, PathNotFound{pattern}
 		}
-		if part == ".." {
+		if part.src == ".." {
 			if dir.parent == nil {
 				return nil, PathNotFound{pattern}
 			}
@@ -332,7 +374,7 @@ func (t *FileTree) filterLastOnly(parts []string, pattern string) (*FileTree, er
 		if err := dir.maybeLoadChildren(); err != nil {
 			return nil, err
 		}
-		child, ok := dir.childrenByName[part]
+		child, ok := dir.childrenByName[part.name()]
 		if !ok {
 			return nil, PathNotFound{pattern}
 		}
@@ -341,7 +383,7 @@ func (t *FileTree) filterLastOnly(parts []string, pattern string) (*FileTree, er
 	if !dir.IsDir() {
 		return nil, PathNotFound{pattern}
 	}
-	if err := t.SetFilter(parts[last]); err != nil {
+	if err := t.SetFilter(parts[last].src); err != nil {
 		return nil, err
 	}
 	dir.expanded = true
@@ -357,7 +399,7 @@ type globMatch struct {
 	expand []*FileTree
 }
 
-func (t *FileTree) filterGlob(parts []string, m *globMatch) (*FileTree, error) {
+func (t *FileTree) filterGlob(parts []globPart, m *globMatch) (*FileTree, error) {
 	if len(parts) == 0 {
 		return t, nil
 	}
@@ -365,14 +407,14 @@ func (t *FileTree) filterGlob(parts []string, m *globMatch) (*FileTree, error) {
 		return nil, err
 	}
 	part := parts[0]
-	if part == ".." {
+	if part.src == ".." {
 		if t.parent == nil {
 			return nil, nil
 		}
 		return t.parent.filterGlob(parts[1:], m)
 	}
-	if !HasWildcard(part) {
-		child, ok := t.childrenByName[part]
+	if !part.hasWildcard() {
+		child, ok := t.childrenByName[part.name()]
 		if !ok {
 			return nil, nil
 		}
@@ -386,10 +428,10 @@ func (t *FileTree) filterGlob(parts []string, m *globMatch) (*FileTree, error) {
 	for _, child := range candidates {
 		name := child.Name()
 		// Like the shell, do not match hidden files unless asked for.
-		if strings.HasPrefix(name, ".") && !strings.HasPrefix(part, ".") {
+		if strings.HasPrefix(name, ".") && !strings.HasPrefix(part.src, ".") {
 			continue
 		}
-		if ok, _ := filepath.Match(part, name); !ok {
+		if !part.p.Match(name) {
 			continue
 		}
 		match, err := child.filterGlob(parts[1:], m)

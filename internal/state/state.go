@@ -18,7 +18,7 @@ type State struct {
 func (s *State) LocatePath(path string) error {
 	var node *filetree.FileTree
 	var err error
-	if filetree.HasWildcard(path) && !s.existsLiterally(path) {
+	if s.Root.HasWildcard(path) && !s.existsLiterally(path) {
 		// "A/B/C/*.pdf": show only the matching entries and start on the first.
 		node, err = s.Root.FilterGlob(path)
 	} else {

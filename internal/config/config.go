@@ -20,6 +20,8 @@ type TwfConfig struct {
 	AutoexpandDepth  int
 	AutoexpandIgnore string
 	ShowVersion      bool
+	GlobSyntax       string
+	Filter           string
 }
 
 type PreviewConfig struct {
@@ -174,6 +176,18 @@ func GetConfig() *TwfConfig {
 		"autoexpandIgnore",
 		"",
 		"Regular expression matching relative paths to ignore when auto-expanding directories at startup.",
+	)
+	flag.StringVar(
+		&config.GlobSyntax,
+		"glob",
+		"go",
+		"Wildcard syntax of the patterns in the path argument, -filter and ctrl-f: go, zsh, bash or fish.",
+	)
+	flag.StringVar(
+		&config.Filter,
+		"filter",
+		"",
+		"Pattern hiding the files that do not match it at startup, as ctrl-f does. Directories stay visible.",
 	)
 	flag.StringVar(
 		&config.TreeView.LocateCommand,

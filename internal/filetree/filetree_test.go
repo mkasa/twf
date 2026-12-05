@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/wvanlint/twf/internal/glob"
 )
 
 func TestName(t *testing.T) {
@@ -195,6 +196,59 @@ func TestSetFilter(t *testing.T) {
 	assert.Equal(t, []string{"dir2"}, childNames(t, root))
 	assert.Nil(t, root.SetFilter("*"))
 	assert.Equal(t, []string{"dir1", "dir2", "a"}, childNames(t, root))
+}
+
+func TestGlobDialect(t *testing.T) {
+	root, err := InitFileTree("testdata")
+	assert.Nil(t, err)
+	assert.Equal(t, glob.Go, root.GlobDialect())
+	assert.NotNil(t, root.SetFilter("a["))
+	assert.Nil(t, root.SetFilter("(a|b)"))
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
+
+	root.SetGlobDialect(glob.Zsh)
+	assert.Nil(t, root.SetFilter("^a(-.)"))
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
+	assert.Equal(t, []string{"b"}, childNames(t, root.childrenByName["dir1"]))
+	assert.Equal(t, "^a(-.)", root.Filter())
+	assert.NotNil(t, root.SetFilter("(a"))
+	assert.Equal(t, "^a(-.)", root.Filter())
+
+	// A pattern without wildcards still matches any name containing it.
+	assert.Nil(t, root.SetFilter(`\a`))
+	assert.Equal(t, []string{"dir1", "dir2", "a"}, childNames(t, root))
+
+	assert.True(t, root.HasWildcard("dir(1|2)/b"))
+	assert.True(t, root.HasWildcard("dir1/(#i)B"))
+	assert.False(t, root.HasWildcard("dir1/b"))
+	assert.False(t, root.HasWildcard("dir1/b("))
+
+	node, err := root.FilterGlob("dir(1|2)/(b|c)(-.)")
+	assert.Nil(t, err)
+	assert.Equal(t, "b", node.Name())
+	assert.Equal(t, "(b|c)(-.)", root.Filter())
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
+	assert.Equal(t, []string{"c"}, childNames(t, root.childrenByName["dir2"]))
+
+	node, err = root.FilterGlob("dir1/(#i)B")
+	assert.Nil(t, err)
+	assert.Equal(t, "b", node.Name())
+
+	// Only the last component has a wildcard and nothing matches.
+	node, err = root.FilterGlob("dir2/*.(pdf|ps)")
+	assert.Nil(t, err)
+	assert.Equal(t, "dir2", node.Name())
+	assert.Equal(t, "*.(pdf|ps)", root.Filter())
+
+	root, err = InitFileTree("testdata")
+	assert.Nil(t, err)
+	root.SetGlobDialect(glob.Bash)
+	node, err = root.FilterGlob("@(dir1|dir3)/*")
+	assert.Nil(t, err)
+	assert.Equal(t, "b", node.Name())
+	assert.Equal(t, []string{"dir1"}, childNames(t, root))
+	assert.Nil(t, root.SetFilter("!(a)"))
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
 }
 
 func TestTraverse(t *testing.T) {

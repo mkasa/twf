@@ -136,6 +136,31 @@ Quote the pattern so that the shell does not expand it.
 twf 'path/to/subdir/*.pdf'
 ```
 
+`-filter` sets the `ctrl-f` filter at startup, so that only matching files are shown while the cursor is placed as usual.
+
+```sh
+twf -filter '*.pdf' path/to/subdir/file
+```
+
+### Wildcard syntax
+
+By default, patterns follow Go's [`path/filepath.Match`](https://pkg.go.dev/path/filepath#Match): `*`, `?` and `[...]`.
+`-glob zsh`, `-glob bash` or `-glob fish` makes the path argument, `-filter` and `ctrl-f` take the wildcards of that shell instead.
+
+| `-glob` | Syntax |
+|---|---|
+| `zsh` | `EXTENDED_GLOB`: `*`, `?`, `[...]`, `(a\|b)`, `^pat`, `pat~excl`, `x#`, `x##`, `<1-10>`, `(#i)`, `(#l)`, `(#I)`, `(#s)`, `(#e)`, `(#cN,M)` and brace expansion such as `{a,b}` and `{1..3}`. Trailing glob qualifiers such as `(-.)` are dropped, and whitespace separates alternative patterns, as in the `-g` option of `_files`, so the patterns of zsh's completion functions can be given as they are. As in zsh 5.9, `(#i)` does not apply to `[...]`. Approximate matching `(#a1)` is not supported. |
+| `bash` | `extglob`: `*`, `?`, `[...]`, `[!...]`, `?(...)`, `*(...)`, `+(...)`, `@(...)`, `!(...)` and brace expansion such as `{a,b}` and `{1..3}`. |
+| `fish` | `*`, `?` and brace expansion such as `{a,b}`. |
+
+```sh
+twf -glob zsh -filter '*.(#i)(jpe#g|png)'
+twf -glob bash -filter '*.@(xls|xlsx)'
+twf -glob fish -filter '*.{xls,xlsx}'
+```
+
+A `-filter` pattern that cannot be parsed is reported on the standard error and ignored.
+
 ### Default keybindings
 
 - `j`: Move down.
