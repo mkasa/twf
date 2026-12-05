@@ -257,7 +257,9 @@ func HasWildcard(path string) bool {
 // does. A wildcard in the last component becomes the filter pattern, which
 // hides the non-matching files in the whole tree just like SetFilter, while
 // directories matched against an earlier wildcard component are restricted to
-// the matching children. The tree is left untouched if nothing matches.
+// the matching children. If nothing matches, a pattern with a wildcard in its
+// last component only is still applied as the filter (see filterLastOnly);
+// any other pattern leaves the tree untouched.
 func (t *FileTree) FilterGlob(pattern string) (*FileTree, error) {
 	var err error
 	path := filepath.Clean(pattern)
@@ -283,7 +285,7 @@ func (t *FileTree) FilterGlob(pattern string) (*FileTree, error) {
 		return nil, err
 	}
 	if node == nil {
-		return nil, PathNotFound{pattern}
+		return t.filterLastOnly(parts, pattern)
 	}
 
 	filterPattern := ""
@@ -301,6 +303,49 @@ func (t *FileTree) FilterGlob(pattern string) (*FileTree, error) {
 		dir.expanded = true
 	}
 	return node, nil
+}
+
+// filterLastOnly handles a pattern that FilterGlob found no match for. When
+// only its last component has a wildcard, as in '*.xlsx' or 'A/B/*.xlsx', the
+// matching files may still lie deeper in the tree, so the last component is
+// applied as the filter anyway and the directory before it is returned,
+// expanded. The directory is not searched for the first match, which would
+// mean walking the whole tree. Any other pattern returns PathNotFound and
+// leaves the tree untouched.
+func (t *FileTree) filterLastOnly(parts []string, pattern string) (*FileTree, error) {
+	last := len(parts) - 1
+	if last < 0 || !HasWildcard(parts[last]) {
+		return nil, PathNotFound{pattern}
+	}
+	dir := t
+	for _, part := range parts[:last] {
+		if HasWildcard(part) {
+			return nil, PathNotFound{pattern}
+		}
+		if part == ".." {
+			if dir.parent == nil {
+				return nil, PathNotFound{pattern}
+			}
+			dir = dir.parent
+			continue
+		}
+		if err := dir.maybeLoadChildren(); err != nil {
+			return nil, err
+		}
+		child, ok := dir.childrenByName[part]
+		if !ok {
+			return nil, PathNotFound{pattern}
+		}
+		dir = child
+	}
+	if !dir.IsDir() {
+		return nil, PathNotFound{pattern}
+	}
+	if err := t.SetFilter(parts[last]); err != nil {
+		return nil, err
+	}
+	dir.expanded = true
+	return dir, nil
 }
 
 // globMatch collects the changes to apply once FilterGlob found a match.

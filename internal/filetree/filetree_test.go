@@ -102,14 +102,66 @@ func TestFilterGlob(t *testing.T) {
 	assert.Equal(t, "b", node.Name())
 	assert.Equal(t, []string{"dir1", "dir2", "a"}, childNames(t, root))
 
-	// Nothing matches: the tree is left untouched.
-	_, err = root.FilterGlob("dir1/*.pdf")
+	// Nothing matches a wildcard in a directory component: the tree is left
+	// untouched.
+	_, err = root.FilterGlob("dir*/x")
 	assert.IsType(t, PathNotFound{}, err)
 	assert.Equal(t, "*", root.Filter())
 	assert.Equal(t, []string{"b"}, childNames(t, root.childrenByName["dir1"]))
 
+	// Nothing matches a literal path either.
+	_, err = root.FilterGlob("dir1/c")
+	assert.IsType(t, PathNotFound{}, err)
+	assert.Equal(t, "*", root.Filter())
+
 	_, err = root.FilterGlob("dir1/[")
 	assert.NotNil(t, err)
+}
+
+func TestFilterGlobLastOnlyWithoutMatch(t *testing.T) {
+	// The matching files lie only in subdirectories: the filter still applies
+	// and the cursor goes to the root.
+	root, err := InitFileTree("testdata")
+	assert.Nil(t, err)
+	node, err := root.FilterGlob("[bc]")
+	assert.Nil(t, err)
+	assert.Equal(t, root, node)
+	assert.Equal(t, "[bc]", root.Filter())
+	assert.True(t, root.Expanded())
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
+	assert.Equal(t, []string{"b"}, childNames(t, root.childrenByName["dir1"]))
+	assert.Equal(t, []string{"c"}, childNames(t, root.childrenByName["dir2"]))
+
+	// Nothing matches in the directory: the cursor goes to the directory.
+	root, err = InitFileTree("testdata")
+	assert.Nil(t, err)
+	node, err = root.FilterGlob("dir2/[ab]")
+	assert.Nil(t, err)
+	assert.Equal(t, "dir2", node.Name())
+	assert.True(t, node.Expanded())
+	assert.Equal(t, "[ab]", root.Filter())
+	assert.Equal(t, []string{}, childNames(t, node))
+	assert.True(t, node.Visible())
+
+	// It replaces an earlier restriction.
+	root, err = InitFileTree("testdata")
+	assert.Nil(t, err)
+	_, err = root.FilterGlob("dir*/c")
+	assert.Nil(t, err)
+	_, err = root.FilterGlob("*.pdf")
+	assert.Nil(t, err)
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
+
+	// The directory must exist and be a directory.
+	root, err = InitFileTree("testdata")
+	assert.Nil(t, err)
+	_, err = root.FilterGlob("dir3/*.pdf")
+	assert.IsType(t, PathNotFound{}, err)
+	_, err = root.FilterGlob("a/*.pdf")
+	assert.IsType(t, PathNotFound{}, err)
+	_, err = root.FilterGlob("a/x/*.pdf")
+	assert.IsType(t, PathNotFound{}, err)
+	assert.Equal(t, "", root.Filter())
 }
 
 func TestSetFilter(t *testing.T) {
