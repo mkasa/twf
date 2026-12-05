@@ -64,6 +64,7 @@ func main() {
 		panic(err)
 	}
 	tree.SetGlobDialect(dialect)
+	tree.SetDirsOnly(config.DirsOnly)
 	state := state.State{
 		Root:   tree,
 		Cursor: tree,

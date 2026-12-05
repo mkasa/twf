@@ -302,3 +302,58 @@ func TestPrevNext(t *testing.T) {
 	}
 	assert.Equal(t, []string{"testdata", "dir1", "b", "dir2", "c", "a", "c", "dir2", "b", "dir1", "testdata"}, names)
 }
+
+func TestFindPathPrefix(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"chapter.tex", "chapter.aux", "chapter.log"} {
+		assert.Nil(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
+	}
+	assert.Nil(t, os.Mkdir(filepath.Join(dir, "chap"), 0o755))
+
+	// The first match in display order, directories first.
+	root, err := InitFileTree(dir)
+	assert.Nil(t, err)
+	for i := 0; i < 10; i++ {
+		node, err := root.FindPath("cha")
+		assert.Nil(t, err)
+		assert.Equal(t, "chap", node.Name())
+		node, err = root.FindPath("chapter")
+		assert.Nil(t, err)
+		assert.Equal(t, "chapter.aux", node.Name())
+	}
+
+	// A match the filter does not hide comes first.
+	assert.Nil(t, root.SetFilter("*.tex"))
+	node, err := root.FindPath("chapter")
+	assert.Nil(t, err)
+	assert.Equal(t, "chapter.tex", node.Name())
+	assert.Nil(t, root.SetFilter("*.pdf"))
+	node, err = root.FindPath("chapter")
+	assert.Nil(t, err)
+	assert.Equal(t, "chapter.aux", node.Name())
+
+	_, err = root.FindPath("x")
+	assert.IsType(t, PathNotFound{}, err)
+}
+
+func TestDirsOnly(t *testing.T) {
+	root, err := InitFileTree("testdata")
+	assert.Nil(t, err)
+	assert.False(t, root.DirsOnly())
+	root.SetDirsOnly(true)
+	assert.True(t, root.DirsOnly())
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
+	assert.Equal(t, []string{}, childNames(t, root.childrenByName["dir1"]))
+
+	// The filter does not bring files back, nor does replacing it end the
+	// mode.
+	assert.Nil(t, root.SetFilter("*"))
+	assert.Equal(t, []string{"dir1", "dir2"}, childNames(t, root))
+	_, err = root.FilterGlob("dir*/c")
+	assert.Nil(t, err)
+	assert.Equal(t, []string{}, childNames(t, root.childrenByName["dir2"]))
+	assert.True(t, root.DirsOnly())
+
+	root.SetDirsOnly(false)
+	assert.Equal(t, []string{"c"}, childNames(t, root.childrenByName["dir2"]))
+}

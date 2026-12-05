@@ -22,6 +22,7 @@ type TwfConfig struct {
 	ShowVersion      bool
 	GlobSyntax       string
 	Filter           string
+	DirsOnly         bool
 }
 
 type PreviewConfig struct {
@@ -114,22 +115,22 @@ func (ks Keybindings) Set(s string) error {
 
 func defaultKeybindings() Keybindings {
 	return map[string][]string{
-		(&term.Event{term.Rune, 'j'}).HashKey():      []string{"tree:next"},
-		(&term.Event{term.Rune, 'k'}).HashKey():      []string{"tree:prev"},
-		(&term.Event{term.Rune, 'h'}).HashKey():      []string{"tree:parent", "tree:close"},
-		(&term.Event{term.Rune, 'l'}).HashKey():      []string{"tree:open", "tree:next"},
-		(&term.Event{Symbol: term.CtrlJ}).HashKey():  []string{"preview:down"},
-		(&term.Event{Symbol: term.CtrlK}).HashKey():  []string{"preview:up"},
-		(&term.Event{term.Rune, 'o'}).HashKey():      []string{"tree:toggle"},
-		(&term.Event{term.Rune, 'O'}).HashKey():      []string{"tree:toggleAll"},
-		(&term.Event{term.Rune, 'p'}).HashKey():      []string{"tree:parent"},
-		(&term.Event{term.Rune, 'P'}).HashKey():      []string{"tree:parent", "tree:close"},
-		(&term.Event{term.Rune, '/'}).HashKey():      []string{"tree:locateExternal"},
-		(&term.Event{Symbol: term.CtrlF}).HashKey():  []string{"filter:edit"},
-		(&term.Event{term.Rune, 'q'}).HashKey():      []string{"quit"},
-		(&term.Event{Symbol: term.CtrlC}).HashKey():  []string{"quit"},
-		(&term.Event{Symbol: term.Escape}).HashKey(): []string{"quit"},
-		(&term.Event{Symbol: term.Enter}).HashKey():  []string{"tree:selectPath", "quit"},
+		(&term.Event{Symbol: term.Rune, Value: 'j'}).HashKey(): []string{"tree:next"},
+		(&term.Event{Symbol: term.Rune, Value: 'k'}).HashKey(): []string{"tree:prev"},
+		(&term.Event{Symbol: term.Rune, Value: 'h'}).HashKey(): []string{"tree:parent", "tree:close"},
+		(&term.Event{Symbol: term.Rune, Value: 'l'}).HashKey(): []string{"tree:open", "tree:next"},
+		(&term.Event{Symbol: term.CtrlJ}).HashKey():            []string{"preview:down"},
+		(&term.Event{Symbol: term.CtrlK}).HashKey():            []string{"preview:up"},
+		(&term.Event{Symbol: term.Rune, Value: 'o'}).HashKey(): []string{"tree:toggle"},
+		(&term.Event{Symbol: term.Rune, Value: 'O'}).HashKey(): []string{"tree:toggleAll"},
+		(&term.Event{Symbol: term.Rune, Value: 'p'}).HashKey(): []string{"tree:parent"},
+		(&term.Event{Symbol: term.Rune, Value: 'P'}).HashKey(): []string{"tree:parent", "tree:close"},
+		(&term.Event{Symbol: term.Rune, Value: '/'}).HashKey(): []string{"tree:locateExternal"},
+		(&term.Event{Symbol: term.CtrlF}).HashKey():            []string{"filter:edit"},
+		(&term.Event{Symbol: term.Rune, Value: 'q'}).HashKey(): []string{"quit"},
+		(&term.Event{Symbol: term.CtrlC}).HashKey():            []string{"quit"},
+		(&term.Event{Symbol: term.Escape}).HashKey():           []string{"quit"},
+		(&term.Event{Symbol: term.Enter}).HashKey():            []string{"tree:selectPath", "quit"},
 	}
 }
 
@@ -188,6 +189,12 @@ func GetConfig() *TwfConfig {
 		"filter",
 		"",
 		"Pattern hiding the files that do not match it at startup, as ctrl-f does. Directories stay visible.",
+	)
+	flag.BoolVar(
+		&config.DirsOnly,
+		"dirsOnly",
+		false,
+		"Show only directories, hiding all files.",
 	)
 	flag.StringVar(
 		&config.TreeView.LocateCommand,

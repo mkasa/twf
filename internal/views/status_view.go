@@ -1,6 +1,8 @@
 package views
 
 import (
+	"strings"
+
 	"github.com/wvanlint/twf/internal/config"
 	"github.com/wvanlint/twf/internal/state"
 	term "github.com/wvanlint/twf/internal/terminal"
@@ -50,10 +52,15 @@ func (v *statusView) Render(p term.Position) []term.Line {
 		} else {
 			line.Append("  (enter: apply, empty: show all, esc: cancel)", nil)
 		}
-	} else if filter := v.state.Root.Filter(); filter != "" {
-		line.Append("Filter: "+filter, nil)
 	} else {
-		line.Append("", &term.Graphics{})
+		status := []string{}
+		if v.state.Root.DirsOnly() {
+			status = append(status, "Directories only")
+		}
+		if filter := v.state.Root.Filter(); filter != "" {
+			status = append(status, "Filter: "+filter)
+		}
+		line.Append(strings.Join(status, "  "), &term.Graphics{})
 	}
 	return []term.Line{line}
 }

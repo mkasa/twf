@@ -142,6 +142,10 @@ twf 'path/to/subdir/*.pdf'
 twf -filter '*.pdf' path/to/subdir/file
 ```
 
+`-dirsOnly` hides all files, leaving the directories, for picking a directory.
+Unlike the filter, it stays on when `ctrl-f` changes the filter, and a file given as the argument puts the cursor on its directory.
+When several names start with a partial name given as the argument, the cursor goes to the first in display order that the filter does not hide.
+
 ### Wildcard syntax
 
 By default, patterns follow Go's [`path/filepath.Match`](https://pkg.go.dev/path/filepath#Match): `*`, `?` and `[...]`.

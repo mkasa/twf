@@ -30,6 +30,8 @@ type filter struct {
 	// Files not matching the pattern are hidden. Empty shows everything.
 	pattern string
 	matcher *glob.Pattern
+	// All files are hidden, leaving the directories, whatever the pattern.
+	dirsOnly bool
 	// Directories restricted to a subset of their children by FilterGlob.
 	restricted []*FileTree
 }
@@ -168,6 +170,9 @@ func (t *FileTree) shows(child *FileTree) bool {
 	if t.only != nil && !t.only[child] {
 		return false
 	}
+	if t.filter.dirsOnly && !child.IsDir() {
+		return false
+	}
 	if t.filter.matcher != nil && !child.IsDir() {
 		return t.filter.matches(child.Name())
 	}
@@ -187,6 +192,18 @@ func (t *FileTree) Visible() bool {
 // Filter returns the pattern set by SetFilter.
 func (t *FileTree) Filter() string {
 	return t.filter.pattern
+}
+
+// DirsOnly reports whether SetDirsOnly hides all files.
+func (t *FileTree) DirsOnly() bool {
+	return t.filter.dirsOnly
+}
+
+// SetDirsOnly hides all files in the tree, or shows them again subject to
+// the filter. Unlike the filter, it is not replaced by SetFilter or
+// FilterGlob.
+func (t *FileTree) SetDirsOnly(dirsOnly bool) {
+	t.filter.dirsOnly = dirsOnly
 }
 
 // GlobDialect returns the wildcard syntax set by SetGlobDialect.
@@ -243,28 +260,42 @@ func (t *FileTree) FindPath(origPath string) (*FileTree, error) {
 		parts = append([]string{base}, parts...)
 	}
 	currentNode := t
-	var ok bool
 	for _, part := range parts {
 		err := currentNode.maybeLoadChildren()
 		if err != nil {
 			return nil, err
 		}
-        savedCurrentNode := currentNode
-		currentNode, ok = currentNode.childrenByName[part]
-        if !ok {
-            for name, child := range savedCurrentNode.childrenByName {
-                if strings.HasPrefix(name, part) {
-                    currentNode = child
-                    ok = true
-                    break
-                }
-            }
-        }
+		child, ok := currentNode.childrenByName[part]
 		if !ok {
+			child = currentNode.prefixMatch(part)
+		}
+		if child == nil {
 			return nil, PathNotFound{origPath}
 		}
+		currentNode = child
 	}
 	return currentNode, nil
+}
+
+// prefixMatch returns the first child in display order whose name starts
+// with the prefix, preferring one the filter does not hide, or nil.
+func (t *FileTree) prefixMatch(prefix string) *FileTree {
+	candidates := []*FileTree{}
+	for _, child := range t.children {
+		if strings.HasPrefix(child.Name(), prefix) {
+			candidates = append(candidates, child)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	sort.Slice(candidates, ByTypeAndName(candidates))
+	for _, child := range candidates {
+		if t.shows(child) {
+			return child
+		}
+	}
+	return candidates[0]
 }
 
 // HasWildcard reports whether the path contains wildcards in the syntax set
@@ -516,7 +547,6 @@ func (t *FileTree) Prev(visibleOnly bool, order Order) (*FileTree, error) {
 			node = children[len(children)-1]
 		}
 	}
-	return nil, nil
 }
 
 func (t *FileTree) Next(visibleOnly bool, order Order) (*FileTree, error) {

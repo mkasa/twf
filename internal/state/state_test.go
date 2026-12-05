@@ -59,3 +59,27 @@ func TestAutoExpandRegex(t *testing.T) {
 		})
 	}
 }
+
+func TestLocatePathDirsOnly(t *testing.T) {
+	tree, err := filetree.InitFileTree("../filetree/testdata")
+	assert.Nil(t, err)
+	tree.SetDirsOnly(true)
+	state := &State{Root: tree, Cursor: tree}
+	assert.Nil(t, state.LocatePath("dir1/b"))
+	assert.Equal(t, "dir1", state.Cursor.Name())
+	assert.True(t, state.Cursor.Visible())
+
+	assert.Nil(t, state.LocatePath("dir2"))
+	assert.Equal(t, "dir2", state.Cursor.Name())
+}
+
+func TestLocatePathPrefersVisible(t *testing.T) {
+	tree, err := filetree.InitFileTree("../filetree/testdata")
+	assert.Nil(t, err)
+	state := &State{Root: tree, Cursor: tree}
+	assert.Nil(t, state.SetFilter("[bc]"))
+	// "dir" is a prefix of both directories; the first is taken.
+	assert.Nil(t, state.LocatePath("dir"))
+	assert.Equal(t, "dir1", state.Cursor.Name())
+	assert.Equal(t, "[bc]", tree.Filter())
+}

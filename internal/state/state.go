@@ -32,6 +32,10 @@ func (s *State) LocatePath(path string) error {
 		// The located file is hidden by the filter, which is thus dropped.
 		s.Root.SetFilter("")
 	}
+	for !node.Visible() {
+		// Only directories are shown: start on the file's directory.
+		node = node.Parent()
+	}
 	s.Cursor = node
 	for node.Parent() != nil {
 		node = node.Parent()
